@@ -43,12 +43,19 @@ void initOptix() { optixInit(); }
 
 void createOptixContext() {
     cudaStreamCreate(&cuStream);
-    CUresult res = cuCtxGetCurrent(&cuCtx);
+    cudaFree(0);
+    int dev = 0; cudaGetDevice(&dev);
+    CUdevice cuDevice; cuDeviceGet(&cuDevice, dev);
+    CUresult res = cuDevicePrimaryCtxRetain(&cuCtx, cuDevice);
     if (res != CUDA_SUCCESS)
-        std::cerr << "Error getting current CUDA context: error code " << res
+        std::cerr << "Error retaining primary CUDA context: error code " << res
                   << "\n";
-    optixDeviceContextCreate(cuCtx, nullptr, &optixContext);
-    optixDeviceContextSetLogCallback(optixContext, context_log_cb, nullptr, 4);
+    cuCtxSetCurrent(cuCtx);
+
+    OptixDeviceContextOptions optixCtxOptions = {};
+    optixCtxOptions.logCallbackFunction = context_log_cb;
+    optixCtxOptions.logCallbackLevel = 4;
+    optixDeviceContextCreate(cuCtx, &optixCtxOptions, &optixContext);
 }
 
 void createOptixModule() {

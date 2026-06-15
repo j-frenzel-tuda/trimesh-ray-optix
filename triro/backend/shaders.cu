@@ -193,23 +193,17 @@ extern "C" __global__ void __raygen__intersectsCount() {
     launchParams.results.hitCount[idx] = hitCount;
 }
 
-struct IsectLocWBTerm {
-    int triIdx;
-    float3 loc;
-}; // 16B
-
 struct IsectLocPayload {
-    IsectLocWBTerm terms[MAX_ANYHIT_SIZE];
     int hitCount;
     int globalIdx;
+    int rayIdx;
 };
 
 extern "C" __global__ void __anyhit__intersectsLocation() {
     IsectLocPayload *payload = getPayloadPointer<IsectLocPayload>();
-    if (payload->hitCount >= MAX_ANYHIT_SIZE)
-        return;
     int localidx = payload->hitCount;
     payload->hitCount++;
+    int outIdx = payload->globalIdx + localidx;
     float2 uv = optixGetTriangleBarycentrics();
     int triIdx = optixGetPrimitiveIndex();
     float3 verts[3];
@@ -218,31 +212,26 @@ extern "C" __global__ void __anyhit__intersectsLocation() {
         uv.x * verts[1].x + uv.y * verts[2].x + (1 - uv.x - uv.y) * verts[0].x,
         uv.x * verts[1].y + uv.y * verts[2].y + (1 - uv.x - uv.y) * verts[0].y,
         uv.x * verts[1].z + uv.y * verts[2].z + (1 - uv.x - uv.y) * verts[0].z};
-    payload->terms[localidx].loc = isectLoc;
-    payload->terms[localidx].triIdx = triIdx;
+    launchParams.results.location[outIdx] = isectLoc;
+    launchParams.results.triIdx[outIdx] = triIdx;
+    launchParams.results.rayIdx[outIdx] = payload->rayIdx;
     optixIgnoreIntersection();
 }
 
 extern "C" __global__ void __raygen__intersectsLocation() {
     // thread index, ranging in [0, N)
     int idx = optixGetLaunchIndex().x;
-    int hitCount = launchParams.rays.hitCounts[idx];
     int globalIdx = launchParams.rays.globalIdx[idx];
     IsectLocPayload payload = {};
     payload.hitCount = 0;
     payload.globalIdx = globalIdx;
+    payload.rayIdx = idx;
     // ray info
     auto [ray_origin, ray_dir] = getRay(idx);
     // result pointer
     auto [u0, u1] = setPayloadPointer(&payload);
     optixTrace(launchParams.traversable, ray_origin, ray_dir, 0., 1e7, 0,
                OptixVisibilityMask(255), OPTIX_RAY_FLAG_NONE, 0, 0, 0, u0, u1);
-    // fill global buffer
-    for (int i = 0; i < hitCount; i++) {
-        launchParams.results.rayIdx[globalIdx + i] = idx;
-        launchParams.results.triIdx[globalIdx + i] = payload.terms[i].triIdx;
-        launchParams.results.location[globalIdx + i] = payload.terms[i].loc;
-    }
 }
 
 } // namespace hmesh

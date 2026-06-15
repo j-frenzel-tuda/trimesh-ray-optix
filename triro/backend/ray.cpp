@@ -331,8 +331,6 @@ intersectsLocation(OptixAccelStructureWrapperCPP as, torch::Tensor origins,
 
     // second pass
     hitCountBuf = hitCountBuf.flatten();
-    hitCountBuf = torch::where(hitCountBuf <= MAX_ANYHIT_SIZE, hitCountBuf,
-                               MAX_ANYHIT_SIZE);
     auto globalIdxBuf = hitCountBuf.cumsum(0);
     auto globalIdxBufOptions =
         torch::TensorOptions().dtype(torch::kInt).device(torch::kCUDA);
